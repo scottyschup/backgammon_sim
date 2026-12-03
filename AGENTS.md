@@ -229,4 +229,4 @@ Use ~/.agents/skills/code-like-shannon/SKILL.md when writing code.
   mixes net adjusted-DTG gain with covers, hits, protected points, and blot creation.
 - Profiles are provisional tuning values, not validated playing strength. Keep randomness injectable for tests.
 - Keep the existing geometric DTG unchanged. Net DTG is one heuristic, not proof of optimal play.
-- Pause NHP work on undo/redo and setup. Cancel stale scheduled work on reset and controller changes.
+- Cancel stale scheduled NHP work on undo/redo, setup, reset, and controller changes.

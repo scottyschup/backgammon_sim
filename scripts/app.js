@@ -39,7 +39,6 @@ let state = initial(),
   movementInProgress = false,
   rollingInProgress = false,
   viewOverride = null,
-  nhpPaused = false,
   nhpTimer = null,
   nhpGeneration = 0;
 try {
@@ -49,7 +48,6 @@ try {
     mode = saved.mode || 'play';
     flipped = !!saved.flipped;
     viewOverride = saved.viewOverride ?? null;
-    nhpPaused = saved.nhpPaused ?? false;
   }
 } catch {}
 
@@ -66,7 +64,7 @@ for (const color of ['black', 'red']) {
 
 const save = () =>
   !movementInProgress &&
-  localStorage.setItem('backgammon-lab-v1', JSON.stringify({ state, mode, flipped, viewOverride, nhpPaused }));
+  localStorage.setItem('backgammon-lab-v1', JSON.stringify({ state, mode, flipped, viewOverride }));
 
 function checkpoint() {
   history.push({ state: structuredClone(state), mode, viewAngle: currentBoardAngle() });
@@ -596,6 +594,7 @@ function orientBoard() {
     });
 }
 function render() {
+  document.body.dataset.mode = mode;
   const rounds = Math.floor(state.completedTurns / 2);
   $('rounds').textContent = rounds;
   $('rounds').parentElement.setAttribute('aria-label', `${rounds} completed round${rounds === 1 ? '' : 's'}`);
@@ -641,7 +640,6 @@ function render() {
     && !state.winner
     && state.controllers[state.turn] !== 'human'
   ;
-  renderNhpControls();
   const canMove = state.dice.length && movable(state).length > 0;
   const blockedOnBar =
     mode === 'play' &&
@@ -651,8 +649,7 @@ function render() {
     !canMove &&
     !state.winner;
   const text =
-    (nhpTurn && nhpPaused ? `${name(state.turn)} NHP paused` : '')
-    || message
+    message
     || (nhpTurn ? `${name(state.turn)} ${state.controllers[state.turn]} NHP` : '')
     ||
     (mode === 'setup'
@@ -729,14 +726,6 @@ function render() {
   scheduleNhpTurn();
 }
 
-function renderNhpControls() {
-  const hasNhp = Object.values(state.controllers).some(controller => controller !== 'human');
-  $('pause-nhp').hidden = !hasNhp;
-  $('pause-nhp').textContent = nhpPaused ? '▶' : 'Ⅱ';
-  $('pause-nhp').title = nhpPaused ? 'Resume NHP players' : 'Pause NHP players';
-  $('pause-nhp').setAttribute('aria-label', $('pause-nhp').title);
-}
-
 function setGameBusy(busy) {
   // Keep pause reachable during movement while blocking every action that could replace the position.
   for (const selector of [
@@ -762,17 +751,15 @@ function setGameBusy(busy) {
   ]) $(id).disabled = busy || nhpTurn;
 }
 
-function stopNhp(pause) {
+function stopNhp() {
   clearTimeout(nhpTimer);
   nhpTimer = null;
   nhpGeneration++;
-  if (pause) nhpPaused = true;
 }
 
 function nhpCanAct() {
   if (
-    nhpPaused
-    || mode !== 'play'
+    mode !== 'play'
     || state.winner
     || movementInProgress
     || rollingInProgress
@@ -855,7 +842,7 @@ $('roll').addEventListener('click', rollCurrentDice);
 $('end').addEventListener('click', finishCurrentTurn);
 $('blocked-roll').addEventListener('click', finishCurrentTurn);
 $('setup').onclick = () => {
-  stopNhp(true);
+  stopNhp();
   if (mode !== 'setup') viewOverride = boardAngle ?? automaticAngle(state, mode, flipped);
   mode = 'setup';
   selected = null;
@@ -880,7 +867,7 @@ $('play').onclick = () => {
 };
 $('undo').onclick = () => {
   if (history.length) {
-    stopNhp(true);
+    stopNhp();
     future.push({ state: structuredClone(state), mode, viewAngle: currentBoardAngle() });
     const prev = history.pop();
     state = prev.state;
@@ -893,7 +880,7 @@ $('undo').onclick = () => {
 };
 $('redo').onclick = () => {
   if (future.length) {
-    stopNhp(true);
+    stopNhp();
     history.push({ state: structuredClone(state), mode, viewAngle: currentBoardAngle() });
     const next = future.pop();
     state = next.state;
@@ -905,7 +892,7 @@ $('redo').onclick = () => {
   }
 };
 $('reset').onclick = () => {
-  stopNhp(false);
+  stopNhp();
   checkpoint();
   const angle = currentBoardAngle();
   const controllers = { ...state.controllers };
@@ -928,32 +915,20 @@ $('flip').onclick = () => {
 };
 $('hints').onchange = render;
 $('menu').onclick = () => {
-  stopNhp(false);
+  stopNhp();
   $('settings').showModal();
 };
 $('info').onclick = () => {
-  stopNhp(false);
+  stopNhp();
   $('about').showModal();
 };
 $('settings').addEventListener('close', scheduleNhpTurn);
 $('about').addEventListener('close', scheduleNhpTurn);
-$('pause-nhp').addEventListener('click', () => {
-  stopNhp(false);
-  nhpPaused = !nhpPaused;
-  if (movementInProgress || rollingInProgress) {
-    renderNhpControls();
-    save();
-
-    return;
-  }
-  render();
-});
 for (const color of ['black', 'red']) {
   $(color + '-controller').addEventListener('change', event => {
     checkpoint();
-    stopNhp(false);
+    stopNhp();
     state.controllers[color] = event.target.value;
-    nhpPaused = false;
     selected = null;
     message = '';
     render();

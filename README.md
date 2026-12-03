@@ -2,6 +2,8 @@
 
 Buildless, mobile-first local two-player backgammon and position editor.
 
+Start the app by running `python2 -m SimpleHTTPServer 8888` from the project root.
+
 - `scripts/engine.js`: pure board model, legal complete-turn generation, move prefixes, pip count, exposure-adjusted DTG.
 - `scripts/app.js`: SVG board, player interaction, setup mode, local persistence, undo/redo.
 - `scripts/nhp.js`: pure legal-play candidates, strategic diagnostics, and beginner/intermediate decision presets.
@@ -93,9 +95,9 @@ Older saves have no turn history and begin tracking at zero after this update.
 Choose Human, Beginner NHP, or Intermediate NHP for each color in Settings.
 NHPs roll, choose a complete legal play, animate it, and end their own turns.
 Two NHPs can play automatically, including the opening roll. With one human,
-the opening roll is initiated manually. Pause/resume uses the toolbar control.
-Undo/redo and Free Setup pause NHP work until explicitly resumed. Opening Settings
-prevents queued actions from executing behind the dialog.
+the opening roll is initiated manually. Undo/redo and Free Setup cancel stale
+scheduled NHP work. Opening Settings also prevents queued actions from executing
+behind the dialog.
 
 The pure scripts/nhp.js layer groups equivalent legal resulting positions,
 recomputes delta/sum/individual connections, covering and safe-departure diagnostics,
