@@ -269,8 +269,20 @@ function withMovement(moves, color, change) {
   });
 }
 function draw() {
-  const narrow = matchMedia('(orientation:portrait)').matches,
-    H = narrow ? Math.max(590, (1000 * $('board').clientHeight) / Math.max(1, $('board').clientWidth)) : 590;
+  const board = $('board'),
+    rect = board.getBoundingClientRect(),
+    narrow = matchMedia('(orientation:portrait)').matches,
+    rawHeight = rect.width
+      ? (1000 * rect.height) / Math.max(1, rect.width)
+      : 590,
+    H = narrow
+      ? Math.max(590, rawHeight)
+      : Math.max(590, rawHeight);
+
+  if (!rect.width || !rect.height) {
+    requestAnimationFrame(draw);
+  }
+
   const svg = el('svg', {
       viewBox: `0 0 1000 ${H}`,
       preserveAspectRatio: 'xMidYMid meet',
