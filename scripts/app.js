@@ -11,6 +11,7 @@ const {
   endTurn,
   formatRollEstimates,
   initial,
+  rollEstimates,
   motionPaths,
   movementDuration,
   movable,
@@ -34,11 +35,11 @@ let state = initial(),
   flipped = false,
   history = [],
   future = [],
-  message = '',
   selectedCount = 1,
   movementInProgress = false,
   rollingInProgress = false,
   viewOverride = null,
+  setupDragGhost = null,
   nhpTimer = null,
   nhpGeneration = 0;
 try {
@@ -102,63 +103,124 @@ function sourceValue(src) {
 
   const [where, c] = src.split(':');
 
-  return state[where][c] ? { color: c, count: state[where][c] } : null;
+  if (where === 'bar' || where === 'off') {
+    return state[where][c] > 0 ? { color: c, count: state[where][c] } : null;
+  }
+
+  return null;
+}
+function removeSetupGhost() {
+  setupDragGhost?.remove();
+  setupDragGhost = null;
+}
+function positionSetupGhost(event) {
+  if (!setupDragGhost) return;
+
+  setupDragGhost.style.left = `${event.clientX - setupDragGhost.clientWidth / 2}px`;
+  setupDragGhost.style.top = `${event.clientY - setupDragGhost.clientHeight / 2}px`;
+}
+function showSetupGhost(src, event) {
+  removeSetupGhost();
+  const v = sourceValue(src);
+  if (!v) return;
+
+  const rect = typeof src === 'number'
+    ? checkerRect({ location: src, color: v.color, index: 0 })
+    : checkerRect({ location: src, color: v.color, index: 0 });
+  const size = rect?.width && rect?.height ? Math.max(rect.width, rect.height) : 28;
+  const ghost = document.createElement('div');
+  ghost.className = `moving-checker ${v.color}`;
+  ghost.setAttribute('aria-hidden', 'true');
+  Object.assign(ghost.style, {
+    left: `${event?.clientX ? event.clientX - size / 2 : rect?.x ?? 0}px`,
+    top: `${event?.clientY ? event.clientY - size / 2 : rect?.y ?? 0}px`,
+    width: `${size}px`,
+    height: `${size}px`,
+  });
+  document.body.append(ghost);
+  setupDragGhost = ghost;
+}
+function removeSetupSource(src) {
+  if (typeof src === 'number') {
+    state.points[src].count--;
+    if (state.points[src].count === 0) state.points[src] = null;
+
+    return;
+  }
+
+  const [where, c] = src.split(':');
+  state[where][c]--;
+}
+function addSetupDestination(dst, color) {
+  if (typeof dst === 'number') {
+    if (state.points[dst]) state.points[dst].count++;
+    else state.points[dst] = { color, count: 1 };
+
+    return true;
+  }
+
+  const [where, c] = dst.split(':');
+  if (c !== color) return false;
+  state[where][c]++;
+
+  return true;
+}
+window.addEventListener('pointermove', positionSetupGhost);
+
+function setupDestinationValid(src, dst) {
+  if (typeof dst === 'number') {
+    const dest = state.points[dst];
+    if (!dest) return true;
+
+    const v = sourceValue(src);
+
+    return dest.color === v?.color;
+  }
+
+  const [where, c] = dst.split(':');
+  if (where !== 'bar' && where !== 'off') return false;
+
+  const v = sourceValue(src);
+
+  return v?.color === c;
 }
 
-function pick(src, count = 1) {
+function pick(src, count = 1, event) {
   if (mode === 'play' && state.controllers[state.turn] !== 'human') return;
 
-  message = '';
   if (mode === 'setup') {
-    if (selected !== null && src !== selected) {
-      const v = sourceValue(selected);
-      if (v) {
-        let dst = typeof src === 'number' ? state.points[src] : null;
-        if (typeof src === 'string' && src.split(':')[1] !== v.color) {
-          message = 'Use the matching color’s bar or off tray.';
-          render();
-          return;
-        }
-        if (dst && dst.color !== v.color) {
-          selected = src;
-          render();
-          return;
-        }
-        checkpoint();
-        const setupFrom = selected,
-          setupTo = src;
-        withMovement(
-          [
-            {
-              from: typeof setupFrom === 'number' ? setupFrom : setupFrom.split(':')[0],
-              to: typeof setupTo === 'number' ? setupTo : setupTo.split(':')[0],
-            },
-          ],
-          v.color,
-          () => {
-            if (typeof selected === 'number') {
-              if (--state.points[selected].count === 0) state.points[selected] = null;
-            } else {
-              const [w, c] = selected.split(':');
-              state[w][c]--;
-            }
-            if (typeof src === 'number') {
-              if (state.points[src]) state.points[src].count++;
-              else state.points[src] = { color: v.color, count: 1 };
-            } else {
-              const [w, c] = src.split(':');
-              state[w][c]++;
-            }
-            state.winner = null;
-          state.openingTurn = false;
-            selected = null;
-          },
-        );
+    if (selected !== null) {
+      if (src === selected) {
+        selected = null;
+        removeSetupGhost();
+        render();
+
         return;
       }
+
+      const v = sourceValue(selected);
+      if (v && setupDestinationValid(selected, src)) {
+        checkpoint();
+        removeSetupSource(selected);
+        addSetupDestination(src, v.color);
+        state.winner = null;
+        state.openingTurn = false;
+        selected = null;
+        removeSetupGhost();
+        render();
+
+        return;
+      }
+
+      return;
     }
-    selected = sourceValue(src) ? src : null;
-    render();
+
+    if (sourceValue(src)) {
+      selected = src;
+      render();
+      showSetupGhost(src, event);
+    }
+
     return;
   }
   if (typeof src === 'string' && src.startsWith('off:') && src !== `off:${state.turn}`) return;
@@ -180,16 +242,14 @@ function pick(src, count = 1) {
     selectedCount = count;
   } else {
     selected = null;
-    message = state.dice.length ? 'That checker has no legal move.' : 'Roll the dice to begin.';
   }
   render();
 }
-function execute(moves, explanation = '') {
+function execute(moves) {
   checkpoint();
   withMovement(moves, state.turn, () => {
     for (const m of moves) state = apply(state, m);
     selected = null;
-    message = state.winner ? `${name(state.winner)} wins!` : explanation;
   });
 }
 function checkerElement(p) {
@@ -380,7 +440,7 @@ function draw() {
               r,
               fill: `url(#${v.color}-disc)`,
               stroke: isSel ? '#ffdc89' : active ? '#d5f5d1' : '#ffffff35',
-              'stroke-width': isSel ? 5 : active ? 3 : 1,
+              'stroke-width': active ? 5 : 1,
             }),
             el('circle', {
               cx,
@@ -417,7 +477,7 @@ function draw() {
         );
       clickGroup(
         g,
-        () => pick(i),
+        (event) => pick(i, 1, event),
         `Black ${relative(i, 'black')}, Red ${relative(i, 'red')}: ${v ? `${v.count} ${v.color} checker${v.count === 1 ? '' : 's'}` : 'empty'}${max ? `, ${max} movable` : ''}${movesHere.length ? ', legal destination' : ''}`,
       );
       svg.append(g);
@@ -482,7 +542,7 @@ function draw() {
       g.append(cg);
     }
 
-    clickGroup(g, () => pick(src), `${name(c)} bar: ${count} checkers`);
+    clickGroup(g, (event) => pick(src, 1, event), `${name(c)} bar: ${count} checkers`);
     svg.append(g);
   }
   // Borne-off checkers share the right edge, beside each player's home half.
@@ -529,7 +589,7 @@ function draw() {
     }
     clickGroup(
       g,
-      () => pick(`off:${c}`),
+      (event) => pick(`off:${c}`, 1, event),
       `${name(c)} home: ${count} borne-off checkers${canOff ? ', legal destination' : ''}`,
     );
     svg.append(g);
@@ -622,8 +682,7 @@ function render() {
   for (const c of ['black', 'red']) {
     const d = dtg(state, c);
     const active = mode === 'play' && !state.opening && !state.winner && state.turn === c;
-    const star = active ? '<span class="turn-star" role="img" aria-label="Current player">⭐</span>' : '';
-    const adjustment = d.variance ? ` <span class="variance">(± ${d.variance})</span>` : '';
+    const adjustment = d.variance ? `(± ${d.variance})` : '';
     const estimateTitle =
       'DTG ÷ 3 / 7 / 24 pips per roll. Assumes 7 for the average; ' +
       'doubles make the true average 8.17. Ignores blocks, hits, and bearing-off waste; ' +
@@ -631,13 +690,24 @@ function render() {
     $(c + '-score').innerHTML = `
       <div class="score">
         <span class="score-dot ${c}"></span>
-        <div>
+        <div class="score-content">
           <div class="score-name">${name(c)}</div>
-          <div class="score-value" title="Distance to goal">${d.value}${adjustment}${star}</div>
-          <div class="roll-label">Rolls: max / avg / min</div>
-          <div class="roll-estimates" title="${estimateTitle}">${formatRollEstimates(d.value)}</div>
+          <div class="score-value" title="Distance to goal">
+            <span>${d.value}</span>
+            <span class="variance">${adjustment}</span>
+          </div>
         </div>
       </div>`;
+    $(c + '-score').classList.toggle('active-player', active);
+  }
+  for (const c of ['black', 'red']) {
+    const d = dtg(state, c);
+    const estimates = rollEstimates(d.value);
+    $(c + '-roll-estimates').innerHTML = `
+      <dt>Max</dt><dd>${estimates.max.toFixed(2)}</dd>
+      <dt>Avg</dt><dd>${estimates.avg.toFixed(2)}</dd>
+      <dt>Min</dt><dd>${estimates.min.toFixed(2)}</dd>
+    `;
   }
   $('play').classList.toggle('active', mode === 'play');
   $('setup').classList.toggle('active', mode === 'setup');
@@ -660,39 +730,6 @@ function render() {
     state.dice.length > 0 &&
     !canMove &&
     !state.winner;
-  const text =
-    message
-    || (nhpTurn ? `${name(state.turn)} ${state.controllers[state.turn]} NHP` : '')
-    ||
-    (mode === 'setup'
-      ? selected !== null
-        ? 'Choose a destination'
-        : 'Arrange your position'
-      : state.winner
-        ? `${name(state.winner)} wins!`
-        : state.opening && !state.rolled.length
-          ? 'Roll to decide who starts'
-          : canMove
-            ? selected !== null
-              ? 'Choose a destination'
-              : 'Choose a checker'
-            : state.rolled.length
-              ? state.dice.length
-                ? 'No legal moves — end turn'
-                : 'Moves complete — end turn'
-              : `${name(state.turn)} to roll`);
-  $('status').replaceChildren(document.createTextNode(text));
-  $('status').title = text;
-  const small = document.createElement('small');
-  small.textContent =
-    mode === 'setup'
-      ? 'Select, then place'
-      : state.opening && !state.rolled.length
-        ? 'Higher die starts'
-        : state.rolled.length
-          ? 'Moves use each die separately'
-          : 'Move toward your own point 1';
-  $('status').append(small);
   $('roll').hidden = mode !== 'play' || !!state.rolled.length || !!state.winner;
   $('roll').disabled = nhpTurn;
   $('end').disabled = nhpTurn;
@@ -719,16 +756,6 @@ function render() {
     if (ix >= 0) remaining.splice(ix, 1);
     diceContainer.append(n);
   }
-  $('move-options').replaceChildren();
-  if (selected !== null && mode === 'play')
-    for (const o of placementOptions(state, selected, selectedCount)) {
-      if (o.destinations.every((d) => d === 'off') || !$('hints').checked) continue;
-      const b = document.createElement('button');
-      b.textContent = `${o.destinations.every((d) => d === 'off') ? 'Bear off · ' : ''}${selectedCount} checker${selectedCount === 1 ? '' : 's'} · ${o.moves.map((m) => m.die).join(' + ')}`;
-      b.title = o.moves.map((m) => notation(m, state.turn)).join(' · ');
-      b.onclick = () => execute(o.moves);
-      $('move-options').append(b);
-    }
   $('undo').disabled = !history.length;
   $('redo').disabled = !future.length;
   $('set-dice').disabled = mode !== 'setup';
@@ -743,7 +770,6 @@ function setGameBusy(busy) {
   for (const selector of [
     'header',
     '.scores',
-    '.turn-row',
     '.tools',
     '#setup-tools',
   ]) {
@@ -807,7 +833,7 @@ function scheduleNhpTurn() {
 
     const difficulty = state.controllers[state.turn];
     const decision = choosePlay(state, difficulty);
-    execute(decision.moves, `${name(state.turn)} ${difficulty} NHP: ${decision.explanation}.`);
+    execute(decision.moves);
   }, 450);
 }
 
@@ -821,7 +847,6 @@ async function rollCurrentDice() {
       const colors = state.opening ? ['black', 'red'] : [state.turn, state.turn];
       $('roll').hidden = true;
       $('dice').hidden = false;
-      $('status').textContent = 'Rolling dice…';
       await animateDice($('dice'), colors);
     }
     // Commit one actual roll after the visual finishes; reloads retain the prior stable state.
@@ -829,9 +854,6 @@ async function rollCurrentDice() {
     const opening = state.opening;
     viewOverride = null;
     state = rollDice(state);
-    message = opening
-      ? `Black rolled ${state.rolled[0]}, Red rolled ${state.rolled[1]}. ${name(state.turn)} starts.`
-      : '';
     selected = null;
   } finally {
     rollingInProgress = false;
@@ -847,26 +869,22 @@ function finishCurrentTurn() {
   viewOverride = null;
   state = endTurn(state);
   selected = null;
-  message = '';
   render();
 }
 $('roll').addEventListener('click', rollCurrentDice);
 $('end').addEventListener('click', finishCurrentTurn);
 $('blocked-roll').addEventListener('click', finishCurrentTurn);
 $('setup').onclick = () => {
+  removeSetupGhost();
   stopNhp();
   if (mode !== 'setup') viewOverride = boardAngle ?? automaticAngle(state, mode, flipped);
   mode = 'setup';
   selected = null;
-  message = '';
   render();
 };
 $('play').onclick = () => {
-  if (!valid(state)) {
-    message = 'Each color must have exactly 15 checkers across the board, bar, and off tray.';
-    render();
-    return;
-  }
+  removeSetupGhost();
+  if (!valid(state)) return;
   if (mode === 'setup') {
     viewOverride = boardAngle ?? automaticAngle(state, mode, flipped);
     state.winner = null;
@@ -874,7 +892,6 @@ $('play').onclick = () => {
   }
   mode = 'play';
   selected = null;
-  message = '';
   render();
 };
 $('undo').onclick = () => {
@@ -886,7 +903,6 @@ $('undo').onclick = () => {
     mode = prev.mode;
     viewOverride = prev.viewAngle;
     selected = null;
-    message = '';
     render();
   }
 };
@@ -899,7 +915,6 @@ $('redo').onclick = () => {
     mode = next.mode;
     viewOverride = next.viewAngle;
     selected = null;
-    message = '';
     render();
   }
 };
@@ -918,7 +933,6 @@ $('reset').onclick = () => {
   mode = 'play';
   selected = null;
   selectedCount = 1;
-  message = 'New game. Undo restores the previous position.';
   render();
 };
 $('flip').onclick = () => {
@@ -942,11 +956,11 @@ for (const color of ['black', 'red']) {
     stopNhp();
     state.controllers[color] = event.target.value;
     selected = null;
-    message = '';
     render();
   });
 }
 $('turn-select').onchange = (e) => {
+  removeSetupGhost();
   checkpoint();
   state.turn = e.target.value;
   state.dice = [];
@@ -957,6 +971,7 @@ $('turn-select').onchange = (e) => {
   render();
 };
 $('clear').onclick = () => {
+  removeSetupGhost();
   checkpoint();
   state.points.fill(null);
   state.bar = { black: 0, red: 0 };
@@ -967,22 +982,6 @@ $('clear').onclick = () => {
   state.opening = false;
   state.openingTurn = false;
   selected = null;
-  render();
-};
-$('example').onclick = () => {
-  checkpoint();
-  const controllers = { ...state.controllers };
-  state = initial();
-  state.controllers = controllers;
-  state.points.fill(null);
-  state.points[4] = { color: 'black', count: 1 };
-  state.points[5] = { color: 'black', count: 2 };
-  state.points[1] = { color: 'red', count: 1 };
-  state.off = { black: 12, red: 14 };
-  state.opening = false;
-  state.openingTurn = false;
-  selected = null;
-  message = 'Exposure example: Black 27 (± 10), Red 24 (± 1).';
   render();
 };
 for (const id of ['d1', 'd2']) for (let i = 1; i <= 6; i++) $(id).add(new Option(i, i));
@@ -1005,14 +1004,3 @@ $('set-dice').onclick = () => {
 window.addEventListener('resize', draw);
 new ResizeObserver(draw).observe($('board'));
 render();
-
-$('off-source').onclick = () => {
-  selected = null;
-  pick(`off:${$('off-color').value}`);
-};
-$('off-destination').onclick = () => {
-  if (selected !== null) {
-    const v = sourceValue(selected);
-    if (v) pick(`off:${v.color}`);
-  }
-};

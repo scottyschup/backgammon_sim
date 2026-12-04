@@ -27,19 +27,53 @@
     </header>
     <main>
       <section class="scores" aria-label="Distance to goal">
-        <div id="black-score"></div>
         <div class="round-counter" title="One completed round is one completed turn by each player.">
+          <span id="round-label">Round</span>
           <span class="round-value" id="rounds">0</span>
-          <span>Rounds
+        </div>
+        <div class="dtg-values">
+          <div id="black-score"></div>
+          <div class="score-label">
+            <span>Distance</span>
+            <span>to goal</span>
             <button
+              class="info"
               id="info"
               aria-label="Explain distance to goal"
               title="Distance to goal"
             >ⓘ</button>
-          </span>
+          </div>
+          <div id="red-score"></div>
         </div>
-        <div id="red-score"></div>
+        <div class="rolls-section">
+          <dl id="black-roll-estimates" class="roll-estimates" title="Black roll estimates"></dl>
+          <div class="rolls-label">
+            <span>Rolls</span>
+            <span>Needed</span>
+            <span>to Win</span>
+          </div>
+          <dl id="red-roll-estimates" class="roll-estimates" title="Red roll estimates"></dl>
+        </div>
+
+        <div class="toolbar">
+          <label class="switch">
+            <input
+              id="hints"
+              type="checkbox"
+              aria-label="Show available moves"
+              checked
+            />
+            <span></span>Show moves
+          </label>
+          <div class="tools">
+            <button id="undo" title="Undo" aria-label="Undo">←</button>
+            <button id="redo" title="Redo" aria-label="Redo">→</button>
+            <button id="flip" title="Rotate board 180°" hidden>Rotate board</button>
+            <button id="reset">New game</button>
+          </div>
+        </div>
       </section>
+
       <section class="board-area">
         <div id="board" aria-label="Backgammon board"></div>
         <div class="board-center">
@@ -63,51 +97,19 @@
           </button>
         </div>
       </section>
-      <section class="action-area">
-        <div class="turn-row">
-          <div id="status" role="status" aria-live="polite"></div>
-          <div
-            id="move-options"
-            aria-label="Available moves"
-            title="Scroll sideways for more legal moves"
-          ></div>
-        </div>
-        <div class="toolbar">
-          <label class="switch">
-            <input
-              id="hints"
-              type="checkbox"
-              aria-label="Show available moves"
-              checked
-            />
-            <span></span>Show moves
-          </label>
-          <div class="tools">
-            <button id="undo" title="Undo" aria-label="Undo">↶</button
-            ><button id="redo" title="Redo" aria-label="Redo">↷</button
-            ><button id="flip" title="Rotate board 180°" hidden>Rotate board</button
-            ><button id="reset">New game</button>
-          </div>
-        </div>
-        <div id="setup-tools" hidden>
-          <span>Move either color freely. Select a checker, then a destination.</span
-          ><label
-            >Turn
-            <select id="turn-select">
-              <option value="black">Black</option>
-              <option value="red">Red</option>
-            </select></label
-          ><button id="clear">Clear to off trays</button><button id="example">DTG example</button
-          ><label
-            >Borne off
-            <select id="off-color">
-              <option value="black">Black</option>
-              <option value="red">Red</option>
-            </select></label
-          ><button id="off-source">Place from off</button><button id="off-destination">Remove selected</button>
-        </div>
-      </section>
+
+      <div id="setup-tools" hidden>
+        <label>
+          Turn
+          <select id="turn-select">
+            <option value="black">Black</option>
+            <option value="red">Red</option>
+          </select>
+        </label>
+        <button id="clear">Clear to off trays</button>
+      </div>
     </main>
+
     <dialog id="settings">
       <form method="dialog">
         <div class="dialog-head">
@@ -141,10 +143,13 @@
     <dialog id="about">
       <form method="dialog">
         <div class="dialog-head">
-          <h2>Distance to goal</h2>
+          <h2>Metrics</h2>
           <button aria-label="Close explanation">✕</button>
         </div>
+        <h3>Distance to goal</h3>
         <p>This is the total sum of the dice needed to get all your checkers home.</p>
+        <h3>Rolls needed to win</h3>
+        <p>This is the maximum, average, and minimum number of rolls needed to win from the current position.</p>
       </form>
     </dialog>
     <script src="scripts/engine.js"></script>
@@ -153,6 +158,6 @@
     <script src="scripts/view.js"></script>
     <script src="scripts/dice.js"></script>
     <script src="scripts/nhp.js"></script>
-    <script src="scripts/app.js?v=20261203"></script>
+    <script src="scripts/app.js"></script>
   </body>
 </html>
