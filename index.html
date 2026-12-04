@@ -27,9 +27,9 @@
     </header>
     <main>
       <section class="scores" aria-label="Distance to goal">
-        <div class="round-counter" title="One completed round is one completed turn by each player.">
+        <div class="round-counter" title="A round is one turn by each player.">
           <span id="round-label">Round</span>
-          <span class="round-value" id="rounds">0</span>
+          <span class="round-value" id="rounds">1</span>
         </div>
         <div class="dtg-values">
           <div id="black-score"></div>
@@ -67,6 +67,11 @@
           </label>
           <div class="tools">
             <button id="undo" title="Undo" aria-label="Undo">←</button>
+            <button
+              id="pause"
+              title="Pause NHP players"
+              aria-label="Pause NHP players"
+            >⏸&#xFE0E;</button>
             <button id="redo" title="Redo" aria-label="Redo">→</button>
             <button id="flip" title="Rotate board 180°" hidden>Rotate board</button>
             <button id="reset">New game</button>
@@ -150,6 +155,10 @@
         <p>This is the total sum of the dice needed to get all your checkers home.</p>
         <h3>Rolls needed to win</h3>
         <p>This is the maximum, average, and minimum number of rolls needed to win from the current position.</p>
+        <p>
+          Diff is the starting average minus the turns this player has taken and the current average.
+          Positive means ahead of an average game; negative means behind.
+        </p>
       </form>
     </dialog>
     <script src="scripts/engine.js"></script>

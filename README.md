@@ -22,7 +22,7 @@ QA: 390×844 portrait and 844×390 landscape in real iframe viewports. Completed
 
 No visible point labels. Checker outlines show only the maximum legally selectable count from that source. Clicking the outermost selectable checker chooses one, the next chooses two, up to four; legal destination taps or plan buttons apply a validated prefix involving that many distinct checkers. Bar batches follow the same rules.
 
-Dice and roll button sit at board center. Opening rolls reroll both dice on ties, show one Black and one Red die, and give the higher color the opening turn. Subsequent dice use the active color. Borne-off checkers render on edge; each height is 1/24 the tray-edge-to-center distance. New game resets position, turn, dice, winner, opening flag, and play mode without a confirmation dialog. Undo restores the pre-reset position and mode.
+Dice and roll button sit at board center. Opening rolls reroll both dice on ties, show one Black and one Red die, and give the higher color the opening turn. Subsequent dice use the active color. Borne-off checkers render on edge; each height is 1/24 the tray-edge-to-center distance. New game resets position, turn, dice, winner, opening flag, and play mode without a confirmation dialog. It also clears Undo/Redo history.
 
 Verified reset/undo through UI, four-checker move with double twos, revised DTG and off tray, and both mobile viewport layouts.
 
@@ -85,7 +85,7 @@ opening roll retains one black die and one red die.
 
 ## Rounds played
 
-The center counter shows completed rounds: two completed player turns per round.
+The center counter shows the current round, starting at 1: one turn by each player per round.
 Turn handoffs and a final winning turn count once each. The count is stored in
 the position, so undo, redo, reset, and reload preserve the appropriate value.
 Older saves have no turn history and begin tracking at zero after this update.

@@ -45,7 +45,6 @@ input:focus-visible {
 }
 header {
   align-items: center;
-  border-bottom: 1px solid #ffffff12;
   display: flex;
   flex-shrink: 0;
   gap: 6px;
@@ -118,6 +117,9 @@ main {
   justify-content: space-evenly;
   width: 100%;
 }
+.scores[data-first='red'] :is(.dtg-values, .rolls-section) {
+  flex-direction: row-reverse;
+}
 #black-score, #red-score {
   flex: 1 1 1;
   min-width: 0;
@@ -183,7 +185,7 @@ dl.roll-estimates {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   grid-template-columns: max-content minmax(0, 1fr);
-  grid-template-rows: repeat(3, 1lh);
+  grid-template-rows: repeat(4, 1lh);
   margin: 0;
   column-gap: 3px;
 }
@@ -199,6 +201,12 @@ dl.roll-estimates dt {
 dl.roll-estimates dd {
   text-align: right;
   white-space: nowrap;
+}
+dl.roll-estimates .ahead {
+  color: #90eebb;
+}
+dl.roll-estimates .behind {
+  color: #f36c6c;
 }
 .rolls-section dl {
   grid-template-columns: max-content max-content;
@@ -301,7 +309,7 @@ svg [role='button']:focus {
   padding: 4px 7px;
   white-space: nowrap;
 }
-#undo, #redo {
+#undo, #pause, #redo {
   font-size: 20px;
   line-height: 1;
   padding: 0;

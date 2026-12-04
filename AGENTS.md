@@ -132,8 +132,8 @@ Use ~/.agents/skills/code-like-shannon/SKILL.md when writing code.
 - Provide Rotate board in Free Setup beside Undo/Redo at the bottom. Manual rotation is a 180-degree turn.
 - Preserve the chosen orientation when returning to Play. Resume automatic player-facing orientation through the relevant game actions, not the mode toggle itself.
 - New game clears the current game and restores the normal starting board, opening-roll state, dice, turn-related state, and Play mode immediately.
-- New game must be undoable. Undo restores the pre-reset position and relevant mode/state.
-- Keep Undo/Redo consistent across moves, hits, bar entry, bearing off, setup edits, dice changes, and reset.
+- New game clears Undo/Redo history, so Undo cannot reach the previous game.
+- Keep Undo/Redo consistent across moves, hits, bar entry, bearing off, setup edits, and dice changes.
 - Save complete stable positions. Never persist a temporary animation state with moving checkers missing from inventory.
 
 ## Opening roll, dice, and direction indicator

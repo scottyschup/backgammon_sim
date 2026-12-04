@@ -1,6 +1,7 @@
 const {
   animateDice,
   apply,
+  averageDiff,
   barCheckerLayout,
   choosePlay,
   createDie,
@@ -9,6 +10,7 @@ const {
   destinationMatches,
   dtg,
   endTurn,
+  firstPlayer,
   formatRollEstimates,
   initial,
   rollEstimates,
@@ -25,9 +27,15 @@ const {
   nextRotation,
   rotationFrames,
   rotationScale,
+  rotationSteps,
 } = globalThis.BackgammonLab;
 
 const $ = (id) => document.getElementById(id);
+
+// Shifts the interior toward the far edge so the home-side frame margin is twice as wide.
+const interiorShift = -52 / 3,
+  barCenter = 500 + interiorShift,
+  trayCenter = 971 + interiorShift / 2;
 
 let state = initial(),
   mode = 'play',
@@ -40,6 +48,7 @@ let state = initial(),
   rollingInProgress = false,
   viewOverride = null,
   setupDragGhost = null,
+  nhpPaused = false,
   nhpTimer = null,
   nhpGeneration = 0;
 try {
@@ -49,6 +58,9 @@ try {
     mode = saved.mode || 'play';
     flipped = !!saved.flipped;
     viewOverride = saved.viewOverride ?? null;
+    nhpPaused = saved.nhpPaused ?? false;
+    history = Array.isArray(saved.history) ? saved.history : [];
+    future = Array.isArray(saved.future) ? saved.future : [];
   }
 } catch {}
 
@@ -63,9 +75,28 @@ for (const color of ['black', 'red']) {
   ].includes(state.controllers[color])) state.controllers[color] = 'human';
 }
 
-const save = () =>
-  !movementInProgress &&
-  localStorage.setItem('backgammon-lab-v1', JSON.stringify({ state, mode, flipped, viewOverride }));
+function save() {
+  if (movementInProgress) return;
+
+  // If storage is full, keep the position and drop the oldest undo/redo steps until it fits.
+  for (let kept = Math.max(history.length, future.length); kept >= 0; kept = Math.floor(kept / 2)) {
+    try {
+      localStorage.setItem('backgammon-lab-v1', JSON.stringify({
+        state,
+        mode,
+        flipped,
+        viewOverride,
+        nhpPaused,
+        history: kept ? history.slice(-kept) : [],
+        future: kept ? future.slice(-kept) : [],
+      }));
+
+      return;
+    } catch (error) {
+      if (error.name !== 'QuotaExceededError' || kept === 0) throw error;
+    }
+  }
+}
 
 function checkpoint() {
   history.push({ state: structuredClone(state), mode, viewAngle: currentBoardAngle() });
@@ -260,7 +291,7 @@ function checkerRect(p) {
   if (node) return (node.querySelector('circle') || node.querySelector('rect')).getBoundingClientRect();
   const svg = $('board').querySelector('svg'),
     point = svg.createSVGPoint();
-  point.x = 970;
+  point.x = trayCenter;
   point.y = p.color === 'black' ? svg.viewBox.baseVal.height - 60 : 60;
   const q = point.matrixTransform(svg.getScreenCTM());
   return { x: q.x - 12, y: q.y - 12, width: 24, height: 24 };
@@ -363,7 +394,7 @@ function draw() {
       'stroke-width': 2,
     }),
     el('rect', {
-      x: 52,
+      x: 52 + interiorShift,
       y: 22,
       width: 896,
       height: H - 44,
@@ -374,7 +405,7 @@ function draw() {
   const top = 34,
     bottom = H - 34,
     mid = H / 2,
-    baseX = 65,
+    baseX = 65 + interiorShift,
     cw = 67,
     gap = 66,
     r = 27,
@@ -484,7 +515,7 @@ function draw() {
     }
   svg.append(
     el('rect', {
-      x: 467,
+      x: barCenter - 33,
       y: 22,
       width: 66,
       height: H - 44,
@@ -504,7 +535,7 @@ function draw() {
       layout = barCheckerLayout(count);
     g.append(
       el('rect', {
-        x: 468,
+        x: barCenter - 32,
         y: cy - 78,
         width: 64,
         height: 156,
@@ -514,7 +545,7 @@ function draw() {
     );
     for (let k = 0; k < n; k++) {
       const rank = n - k,
-        x = 500 + layout[k].x,
+        x = barCenter + layout[k].x,
         y = cy + layout[k].y,
         r = layout[k].r,
         cg = el('g', {
@@ -555,7 +586,7 @@ function draw() {
       canOff = c === state.turn && opts.some((o) => o.destinations.every((d) => d === 'off'));
     g.append(
       el('rect', {
-        x: 950,
+        x: trayCenter - 21,
         y: topHome ? 24 : H / 2 + 8,
         width: 42,
         height: H / 2 - 32,
@@ -575,7 +606,7 @@ function draw() {
         });
       cg.append(
         el('rect', {
-          x: 954,
+          x: trayCenter - 17,
           y,
           width: 34,
           height,
@@ -615,10 +646,18 @@ function orientBoard() {
     target = nextRotation(boardAngle, viewOverride ?? automaticAngle(state, mode, flipped));
   const width = board.clientWidth,
     height = board.clientHeight,
-    arrow = $('direction-arrow');
+    arrow = $('direction-arrow'),
+    center = document.querySelector('.board-center');
   // Match the score columns to the visible SVG artwork, including its letterboxing and rotation.
   const viewBox = board.querySelector('svg').viewBox.baseVal;
   const fit = Math.min(width / viewBox.width, height / viewBox.height);
+  // The bar sits off the SVG center, so rotate its offset with the board to keep the dice on it.
+  const centerOnBar = (angle, scale) => {
+    const radians = (angle * Math.PI) / 180,
+      shift = interiorShift * fit * scale;
+
+    return `translate(calc(-50% + ${shift * Math.cos(radians)}px), calc(-50% + ${shift * Math.sin(radians)}px))`;
+  };
   const radians = (target * Math.PI) / 180;
   const visibleWidth = viewBox.width * Math.abs(Math.cos(radians)) + viewBox.height * Math.abs(Math.sin(radians));
   document.querySelector('.scores').style.setProperty(
@@ -629,6 +668,7 @@ function orientBoard() {
   board.style.setProperty('--board-angle', `${target}deg`);
   board.dataset.orientation = String(((target % 360) + 360) % 360);
   const finalTransform = `rotate(${target}deg) scale(${rotationScale(target, width, height)})`;
+  center.style.transform = centerOnBar(target, rotationScale(target, width, height));
   if (boardAngle === null || target === boardAngle) {
     board.style.transform = finalTransform;
     boardAngle = target;
@@ -651,6 +691,14 @@ function orientBoard() {
     })),
     timing,
   );
+  for (const a of center.getAnimations()) a.cancel();
+  center.animate(
+    rotationSteps(from, target, width, height).map(({ angle, scale, offset }) => ({
+      transform: centerOnBar(angle, scale),
+      offset,
+    })),
+    timing,
+  );
   const animation = board.animate(frames, timing);
   boardAnimation = animation;
   board.inert = true;
@@ -667,9 +715,11 @@ function orientBoard() {
 }
 function render() {
   document.body.dataset.mode = mode;
-  const rounds = Math.floor(state.completedTurns / 2);
-  $('rounds').textContent = rounds;
-  $('rounds').parentElement.setAttribute('aria-label', `${rounds} completed round${rounds === 1 ? '' : 's'}`);
+  document.querySelector('.scores').dataset.first = firstPlayer(state) ?? 'black';
+  // A finished game stays on its last round; a win by the second player completes that round.
+  const round = state.winner ? Math.ceil(state.completedTurns / 2) : Math.floor(state.completedTurns / 2) + 1;
+  $('rounds').textContent = round;
+  $('rounds').parentElement.setAttribute('aria-label', `Round ${round}`);
   const arrow = $('direction-arrow');
   arrow.toggleAttribute('hidden', state.opening);
   arrow.style.color = state.turn === 'black' ? '#182126' : '#b84b43';
@@ -701,12 +751,15 @@ function render() {
     $(c + '-score').classList.toggle('active-player', active);
   }
   for (const c of ['black', 'red']) {
-    const d = dtg(state, c);
-    const estimates = rollEstimates(d.value);
+    const estimates = rollEstimates(state, c),
+      diff = averageDiff(state, c),
+      pace = diff > 0 ? 'ahead' : diff < 0 ? 'behind' : '';
     $(c + '-roll-estimates').innerHTML = `
-      <dt>Max</dt><dd>${estimates.max.toFixed(2)}</dd>
-      <dt>Avg</dt><dd>${estimates.avg.toFixed(2)}</dd>
-      <dt>Min</dt><dd>${estimates.min.toFixed(2)}</dd>
+      <dt>Max</dt><dd>${estimates.max}</dd>
+      <dt>Avg</dt><dd>${estimates.avg}</dd>
+      <dt title="Starting average minus turns taken minus current average">Diff</dt>
+      <dd class="${pace}">${diff === 0 ? '---' : `${diff > 0 ? '+' : ''}${diff}`}</dd>
+      <dt>Min</dt><dd>${estimates.min}</dd>
     `;
   }
   $('play').classList.toggle('active', mode === 'play');
@@ -758,6 +811,7 @@ function render() {
   }
   $('undo').disabled = !history.length;
   $('redo').disabled = !future.length;
+  renderPauseControl();
   $('set-dice').disabled = mode !== 'setup';
   draw();
   setGameBusy(movementInProgress || rollingInProgress);
@@ -765,12 +819,23 @@ function render() {
   scheduleNhpTurn();
 }
 
+function renderPauseControl() {
+  const label = nhpPaused ? 'Resume NHP players' : 'Pause NHP players';
+  $('pause').textContent = nhpPaused ? '▶\uFE0E' : '⏸\uFE0E';
+  $('pause').title = label;
+  $('pause').setAttribute('aria-label', label);
+  $('pause').disabled = Object.values(state.controllers).every(controller => controller === 'human');
+}
+
 function setGameBusy(busy) {
   // Keep pause reachable during movement while blocking every action that could replace the position.
   for (const selector of [
     'header',
-    '.scores',
-    '.tools',
+    '#info',
+    '#undo',
+    '#redo',
+    '#flip',
+    '#reset',
     '#setup-tools',
   ]) {
     document.querySelector(selector).inert = busy;
@@ -797,7 +862,8 @@ function stopNhp() {
 
 function nhpCanAct() {
   if (
-    mode !== 'play'
+    nhpPaused
+    || mode !== 'play'
     || state.winner
     || movementInProgress
     || rollingInProgress
@@ -920,7 +986,8 @@ $('redo').onclick = () => {
 };
 $('reset').onclick = () => {
   stopNhp();
-  checkpoint();
+  history = [];
+  future = [];
   const angle = currentBoardAngle();
   const controllers = { ...state.controllers };
   if (boardAnimation) boardAnimation.cancel();
@@ -950,6 +1017,18 @@ $('info').onclick = () => {
 };
 $('settings').addEventListener('close', scheduleNhpTurn);
 $('about').addEventListener('close', scheduleNhpTurn);
+$('pause').addEventListener('click', () => {
+  stopNhp();
+  nhpPaused = !nhpPaused;
+  // A move or roll in flight renders and resumes scheduling when it lands.
+  if (movementInProgress || rollingInProgress) {
+    renderPauseControl();
+
+    return;
+  }
+
+  render();
+});
 for (const color of ['black', 'red']) {
   $(color + '-controller').addEventListener('change', event => {
     checkpoint();

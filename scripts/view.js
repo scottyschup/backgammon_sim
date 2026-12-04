@@ -22,21 +22,25 @@ function rotationScale(angle, width, height) {
     s = Math.abs(Math.sin(rad));
   return Math.min(1, width / (width * c + height * s), height / (width * s + height * c));
 }
-function rotationFrames(from, to, width, height) {
+function rotationSteps(from, to, width, height) {
   const safeScale = Math.min(width, height) / Math.hypot(width, height);
-  const frame = (angle, scale, offset) => ({
+  const steps = Math.max(1, Math.ceil(Math.abs(to - from) / 5));
+  return [
+    { angle: from, scale: rotationScale(from, width, height), offset: 0 },
+    ...Array.from({ length: steps + 1 }, (_, i) => ({
+      angle: from + ((to - from) * i) / steps,
+      scale: safeScale,
+      offset: 0.15 + (0.7 * i) / steps,
+    })),
+    { angle: to, scale: rotationScale(to, width, height), offset: 1 },
+  ];
+}
+function rotationFrames(from, to, width, height) {
+  return rotationSteps(from, to, width, height).map(({ angle, scale, offset }) => ({
     '--board-angle': `${angle}deg`,
     transform: `rotate(${angle}deg) scale(${scale})`,
     offset,
-  });
-  const steps = Math.max(1, Math.ceil(Math.abs(to - from) / 5));
-  return [
-    frame(from, rotationScale(from, width, height), 0),
-    ...Array.from({ length: steps + 1 }, (_, i) =>
-      frame(from + ((to - from) * i) / steps, safeScale, 0.15 + (0.7 * i) / steps),
-    ),
-    frame(to, rotationScale(to, width, height), 1),
-  ];
+  }));
 }
 
 function barCheckerLayout(count) {
@@ -63,5 +67,6 @@ function barCheckerLayout(count) {
     nextRotation,
     rotationFrames,
     rotationScale,
+    rotationSteps,
   };
 })(globalThis);

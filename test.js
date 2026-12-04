@@ -331,18 +331,71 @@ assert.equal(destinationChoice(placementOptions(s, physical(4, 'black'), 1), 'of
 console.log('Passed: explicit legal grouped bear-off and victory; no bear-off control for ineligible positions.');
 
 const { formatRollEstimates, rollEstimates } = globalThis.BackgammonLab;
-assert.deepEqual(rollEstimates(168), {
+// Far from home, distance dominates and matches the 3/7/24 pips-per-roll assumptions.
+assert.deepEqual(rollEstimates(initial(), 'black'), {
   max: 56,
   avg: 24,
-  min: 7,
+  min: 9,
 });
-assert.equal(formatRollEstimates(168), '56 / 24 / 7');
-assert.equal(formatRollEstimates(0), '0 / 0 / 0');
-assert.equal(formatRollEstimates(27), '9 / 3.86 / 1.13');
-assert.equal(formatRollEstimates(375), '125 / 53.57 / 15.63');
-console.log('Passed: roll estimate order, zero, fractional rounding, and large distances.');
+assert.equal(formatRollEstimates(initial(), 'black'), '56 / 24 / 9');
+s = empty();
+s.off.black = 15;
+assert.equal(formatRollEstimates(s, 'black'), '0 / 0 / 0');
+console.log('Passed: whole-roll estimate order and zero.');
 
-assert.equal(formatRollEstimates(2.1), '0.7 / 0.3 / 0.09');
+// DTG 44 suggests 14.67 / 6.29 / 1.83 rolls, but a die moves only one checker.
+s = empty();
+put(s, 1, 'black', 6);
+put(s, 2, 'black', 2);
+put(s, 4, 'black', 3);
+put(s, 5, 'black', 3);
+put(s, 7, 'black', 1);
+assert.equal(dtg(s, 'black').value, 44);
+assert.equal(formatRollEstimates(s, 'black'), '15 / 9 / 4');
+s = empty();
+put(s, 1, 'black', 15);
+assert.equal(formatRollEstimates(s, 'black'), '8 / 8 / 4');
+s = empty();
+put(s, 1, 'black', 1);
+assert.equal(formatRollEstimates(s, 'black'), '1 / 1 / 1');
+s = empty();
+s.bar.red = 1;
+put(s, 13, 'red', 2);
+assert.equal(rollEstimates(s, 'red').min, 3);
+console.log('Passed: roll estimates need at least one die per checker near the end.');
+
+const { averageDiff, turnsTaken } = globalThis.BackgammonLab;
+assert.equal(averageDiff(initial(), 'black'), 0);
+s = initial();
+s.opening = false;
+s.completedTurns = 3;
+s.turn = 'red';
+assert.equal(turnsTaken(s, 'red'), 1);
+assert.equal(turnsTaken(s, 'black'), 2);
+assert.equal(averageDiff(s, 'black'), -2);
+s.winner = 'black';
+s.turn = 'black';
+s.completedTurns = 5;
+assert.equal(turnsTaken(s, 'black'), 3);
+assert.equal(turnsTaken(s, 'red'), 2);
+s = empty();
+put(s, 1, 'black', 15);
+s.completedTurns = 2;
+assert.equal(averageDiff(s, 'black'), 24 - 1 - 8);
+console.log('Passed: average diff subtracts each player\'s own completed turns.');
+
+const { firstPlayer } = globalThis.BackgammonLab;
+s = initial();
+assert.equal(firstPlayer(s), undefined);
+s.opening = false;
+s.turn = 'red';
+assert.equal(firstPlayer(s), 'red');
+s.completedTurns = 3;
+assert.equal(firstPlayer(s), 'black');
+s.winner = 'red';
+s.completedTurns = 5;
+assert.equal(firstPlayer(s), 'red');
+console.log('Passed: first player follows completed-turn parity, including a winning turn.');
 const { pipLayout } = globalThis.BackgammonLab;
 for (let value = 1; value <= 6; value++) {
   const pips = pipLayout(value);
